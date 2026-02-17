@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diák Karbonlábnyom</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body {
+            font-family: sans-serif;
+            background-color: #ffffff;
+            margin: 0;
+            padding: 20px;
+        }
+        #loginPage, #inputSlide, #resultSlide {
+            border: 1px solid #ccc;
+            padding: 20px;
+            width: 100%;
+            max-width: 400px;
+            margin: 0 auto;
+            background: #fff;
+        }
+        #appContainer, #resultSlide, #videoError {
+            display: none;
+        }
+        input:not([type="checkbox"]), select, button {
+            width: 100%;
+            padding: 10px;
+            margin: 5px 0 15px 0;
+            border: 1px solid #ccc;
+            border-radius: 0;
+            box-sizing: border-box;
+        }
+        button {
+            background-color: #2196F3;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+            border: none;
+        }
+        button:hover {
+            background-color: #1976D2;
+        }
+        .calc-btn {
+            background-color: #4CAF50;
+        }
+        .calc-btn:hover {
+            background-color: #388E3C;
+        }
+        .error-message {
+            color: red;
+            font-weight: bold;
+        }
+        .input-error {
+            border: 2px solid red !important;
+        }
+        h2 { margin-top: 0; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        label { font-weight: bold; display: block; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+    <div id="loginPage">
+        <h2>Bejelentkezés</h2>
+        <label>Felhasználónév:</label>
+        <input type="text" id="username">
+        <label>Email:</label>
+        <input type="email" id="email">
+        <label>Jelszó:</label>
+        <input type="password" id="password">
+        <button onclick="regisztracio()">Belépés</button>
+    </div>
+
+    <div id="appContainer">
+        <div id="inputSlide">
+            <h2>Szia <span id="welcomeUser"></span>!</h2>
+            <label>1. Közlekedés</label>
+            <select id="kozlekedesTipus">
+                <option value="0">Gyalog / Bicikli (0g)</option>
+                <option value="40">Busz / Villamos (40g/km)</option>
+                <option value="180">Autó (180g/km)</option>
+            </select>
+            <input type="number" id="tavolsag" placeholder="Távolság (km)" min="0">
+
+            <label>2. Étkezés</label>
+            <select id="etel">
+                <option value="0">Otthoni (0g)</option>
+                <option value="500">Péksüti (500g)</option>
+                <option value="1500">Hús (1500g)</option>
+            </select>
+
+            <label>3. Videózás (max 24 óra)</label>
+            <input type="number" id="videoIdo" placeholder="Órák száma" min="0" max="24" oninput="ellenorizIdo()">
+            <div id="videoError" class="error-message">Hiba: Max 24 óra lehet!</div>
+
+            <label>4. Bónusz</label>
+            <div style="margin: 10px 0;">
+                <input type="checkbox" id="kulacs" style="width: auto;"> Saját kulacs
+            </div>
+
+            <button class="calc-btn" onclick="szamolas()">Számolás</button>
+        </div>
+
+        <div id="resultSlide">
+            <h2>Eredményeid</h2>
+            <div id="szovegesErtekeles" style="text-align:center; margin:15px 0; font-weight:bold;"></div>
+            <div style="margin-bottom: 20px;">
+                <canvas id="pieChart"></canvas>
+            </div>
+            <div style="margin-bottom: 20px;">
+                <canvas id="barChart"></canvas>
+            </div>
+            <button onclick="vissza()">Vissza</button>
+        </div>
+    </div>
+
+<script>
+    function regisztracio() {
+        let u = document.getElementById('username').value;
+        let e = document.getElementById('email').value;
+        let p = document.getElementById('password').value;
+
+        if(!u || !e || !p) return alert("Tölts ki minden mezőt!");
+
+        document.getElementById('loginPage').style.display = 'none';
+        document.getElementById('appContainer').style.display = 'block';
+        document.getElementById('inputSlide').style.display = 'block';
+        document.getElementById('welcomeUser').innerText = u;
+    }
+
+    function ellenorizIdo() {
+        let i = document.getElementById('videoIdo');
+        let err = document.getElementById('videoError');
+        if (i.value > 24) {
+            i.value = 24;
+            i.classList.add('input-error');
+            err.style.display = 'block';
+        } else {
+            i.classList.remove('input-error');
+            err.style.display = 'none';
+        }
+    }
+
+    let pie, bar;
+
+    function szamolas() {
+        let vid = document.getElementById('videoIdo').value;
+        if(vid > 24) return;
+
+        let koz = document.getElementById('kozlekedesTipus').value * (document.getElementById('tavolsag').value || 0);
+        let etel = parseInt(document.getElementById('etel').value);
+        let dig = (parseFloat(vid) || 0) * 50;
+        let bon = document.getElementById('kulacs').checked ? -50 : 0;
+
+        let netto = Math.max(0, koz + etel + dig + bon);
+
+        document.getElementById('inputSlide').style.display = 'none';
+        document.getElementById('resultSlide').style.display = 'block';
+
+        let msg = `Lábnyom: ${Math.round(netto)} g CO2<br>`;
+        if(netto < 500) msg += "Szuper eredmény!";
+        else if(netto < 1500) msg += "Átlagos nap.";
+        else msg += "Ez most sok lett.";
+        
+        document.getElementById('szovegesErtekeles').innerHTML = msg;
+
+        rajzol(koz, etel, dig, netto);
+    }
+
+    function vissza() {
+        document.getElementById('resultSlide').style.display = 'none';
+        document.getElementById('inputSlide').style.display = 'block';
+    }
+
+    function rajzol(k, e, d, o) {
+        if (pie) pie.destroy();
+        if (bar) bar.destroy();
+
+        pie = new Chart(document.getElementById('pieChart'), {
+            type: 'doughnut',
+            data: { 
+                labels: ['Közlekedés', 'Étkezés', 'Digitális'], 
+                datasets: [{ 
+                    data: [k, e, d], 
+                    backgroundColor: ['#ffcd56', '#ff6384', '#36a2eb'],
+                    borderWidth: 1
+                }] 
+            }
+        });
+
+        bar = new Chart(document.getElementById('barChart'), {
+            type: 'bar',
+            data: { 
+                labels: ['Te', 'Átlag', 'Öko'], 
+                datasets: [{ 
+                    label: 'CO2',
+                    data: [o, 1800, 400], 
+                    backgroundColor: ['#4bc0c0', '#9966ff', '#ff9f40'],
+                    borderWidth: 1
+                }] 
+            },
+            options: { plugins: { legend: { display: false } } }
+        });
+    }
+</script>
+</body>
+</html>
